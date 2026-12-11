@@ -13,7 +13,7 @@ import {
   newProject, newSlide, uid, sizeById, templateById, localFramework, localHooks,
   buildCarouselPrompt, buildHooksPrompt, buildRewritePrompt, parseAiCarousel,
   parseHooks, parseSlideRewrite, textWarning, buildImageQueue, exportFileName,
-  makeZip, slugify, projectToMarkdown, imagePromptFor,
+  makeZip, slugify, projectToMarkdown, imagePromptFor, callAiDirect,
 } from './core.js';
 import {
   KONSEP_VIRAL, KATEGORI_KONSEP, HASIL_KONSEP,
@@ -268,12 +268,23 @@ function useApi() {
 }
 
 async function callAi(prompt, action) {
-  const res = await fetch('/api/ai', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ provider: settings.provider, apiKey: apiKey(), model: apiModel(), prompt, action }),
-  });
+  const payload = { provider: settings.provider, apiKey: apiKey(), model: apiModel(), prompt, action };
+  let res;
+  try {
+    res = await fetch('/api/ai', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    // Perantara tidak terjangkau sama sekali: panggil provider langsung.
+    return callAiDirect(payload);
+  }
   const data = await res.json().catch(() => ({}));
+  // 404 tanpa pesan error JSON = folder api/ tidak ada di server ini
+  // (tidak ikut terupload). Jangan berhenti di "Server menjawab 404":
+  // panggil Groq/Gemini langsung dari browser dengan key pengguna.
+  if (res.status === 404 && !data.error) return callAiDirect(payload);
   if (!res.ok) throw new Error(data.error || `Server menjawab ${res.status}. Coba lagi, atau pakai prompt cadangan.`);
   return data.text || '';
 }
@@ -881,7 +892,7 @@ function render() {
     ${scoreCard()}
     ${bubbleCard()}
     ${exportCard()}
-    <footer>CarouselAI Studio by Onetobot v1.3.0<br>
+    <footer>CarouselAI Studio by Onetobot v1.3.1<br>
     AI membantu menyusun, kamu yang memutuskan. Periksa harga, angka, dan klaim sebelum posting — dan jangan pakai foto/karya orang tanpa izin.</footer>
   </div>`;
   bind();
@@ -1269,7 +1280,7 @@ function bind() {
   };
   $('#mdExport').onclick = () => download(new Blob([projectToMarkdown(p)], { type: 'text/markdown' }), `${slugify(p.brief.topik || p.name)}.md`);
   $('#jsonExport').onclick = () => download(
-    new Blob([JSON.stringify({ app: 'carouselai-studio', version: '1.3.0', project: p }, null, 2)], { type: 'application/json' }),
+    new Blob([JSON.stringify({ app: 'carouselai-studio', version: '1.3.1', project: p }, null, 2)], { type: 'application/json' }),
     `${slugify(p.brief.topik || p.name)}-proyek.json`,
   );
 }

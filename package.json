@@ -1,7 +1,7 @@
 {
   "name": "carouselai-studio-onetobot",
   "private": true,
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "CarouselAI Studio by Onetobot — bikin carousel Instagram/TikTok dengan AI: 47 konsep viral siap pilih, hook, slide, desain, Prompt Bubble, export PNG",
   "type": "module",
   "engines": {

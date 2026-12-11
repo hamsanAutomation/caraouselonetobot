@@ -1,4 +1,4 @@
-# CarouselAI Studio by Onetobot v1.3.0
+# CarouselAI Studio by Onetobot v1.3.1
 
 Web app pembuat carousel Instagram/TikTok/Threads/LinkedIn: **pilih konsep viral / satu ide → 5 hook → teks semua slide → desain konsisten → Prompt Bubble gambar → export PNG urut + caption.**
 
@@ -53,6 +53,10 @@ Satu klik: prompt gambar slide pertama tersalin, bubble melayang (Document Pictu
 
 ### 6. Proyek & gerbang jualan
 Banyak proyek local-first (duplikat/hapus, brand kit ikut ke proyek baru). Gerbang kode akses **opsional**: env `ACCESS_CODES` kosong = terbuka; diisi = pembeli memasukkan kode sekali per browser. Titik integrasi lisensi per pembeli ada di satu fungsi `verifyAccessCode` di `api/access.js`.
+
+## Perbaikan v1.3.1 — AI tetap jalan tanpa folder api (error "Server menjawab 404")
+
+v1.3.0 berhasil deploy dan aplikasi tampil, tapi Tes koneksi Gemini menjawab **"Server menjawab 404"** karena folder `api/` tetap belum ada di repo, sehingga perantara `/api/ai` tidak ditemukan. Sejak v1.3.1: bila `/api/ai` menjawab 404 tanpa pesan error (atau tidak terjangkau), aplikasi **otomatis memanggil Groq/Gemini langsung dari browser** dengan key milik pengguna (`callAiDirect` di `core.js`) — AI jalan penuh tanpa folder `api/`. Perantara tetap dipakai lebih dulu bila ada, karena gerbang kode akses ditegakkan di sana; tanpa folder `api/`, kode akses tidak bisa dipasang. Panduan deploy ditulis ulang langkah demi langkah di `PANDUAN-DEPLOY-VERCEL.md` (bagian paling atas: update `app.js`+`core.js`, lalu buat `api/ai.js` dan `api/access.js` manual lewat Create new file).
 
 ## Perbaikan v1.3.0 — struktur FLAT, anti folder hilang saat upload GitHub
 
@@ -129,7 +133,7 @@ Contoh visual: `contoh/contoh-gaya-viral.png` (12 gaya) dan `contoh/contoh-set-t
 ```bash
 npm install
 npm run dev      # aplikasi + api/ jalan bersama
-npm test         # 62 tes mesin lokal, render, format, dan bank konsep
+npm test         # 64 tes mesin lokal, render, format, dan bank konsep
 npm run build    # build produksi ke dist/
 ```
 

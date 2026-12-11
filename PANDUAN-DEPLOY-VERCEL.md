@@ -1,6 +1,32 @@
 # Panduan Deploy CarouselAI Studio ke Vercel
 
-Pola yang sama persis dengan FilmAI Studio: Vite + Vercel Functions, tanpa database, deploy pertama nol konfigurasi. Kalau FilmAI sudah pernah kamu deploy, ini akan terasa sama.
+## 🚑 Aplikasi sudah tampil tapi AI error "Server menjawab 404"? Ikuti ini
+
+Itu artinya folder `api/` belum ada di repo GitHub kamu. Dua langkah, urut:
+
+**Langkah 1 — update 2 file supaya AI jalan lagi (2 menit).**
+Sejak v1.3.1, kalau perantara `/api/ai` tidak ditemukan, aplikasi otomatis memanggil Groq/Gemini **langsung dari browser** memakai key kamu sendiri. Jadi cukup:
+
+1. Extract `carouselai-studio-v1.3.1-vercel.zip`.
+2. Buka repo GitHub kamu → **Add file → Upload files**.
+3. Drag file **`app.js`** dan **`core.js`** dari hasil extract (dua file ini saja sudah cukup; drag semua file akar juga boleh).
+4. Klik **Commit changes**. Vercel deploy ulang sendiri, tunggu sampai hijau.
+5. Buka URL aplikasimu, tekan **Ctrl+Shift+R** (muat ulang tanpa cache), lalu **Tes koneksi Gemini/Groq** lagi. Harusnya sekarang hijau.
+
+**Langkah 2 — lengkapi folder `api/` supaya gerbang kode akses bisa dipakai (5 menit, sekali saja).**
+Upload folder lewat web GitHub sering menghilangkan folder, jadi buat filenya manual:
+
+1. Di repo GitHub klik **Add file → Create new file**.
+2. Di kotak nama file ketik persis: `api/ai.js` — garis miringnya otomatis membuat folder `api`.
+3. Buka file `api/ai.js` dari zip hasil extract (klik kanan → Open with → Notepad), salin **seluruh** isinya, paste ke editor GitHub.
+4. Klik **Commit changes**.
+5. Ulangi persis sama untuk `api/access.js`.
+6. Tunggu deploy Vercel hijau, lalu buka `https://DOMAIN-KAMU.vercel.app/api/access` di browser. Jawaban yang benar: `{"required":false,"ok":true}`. Kalau masih 404, folder `api/` belum di akar repo — ulangi langkah 1–5 dan pastikan nama file tidak jadi `api-ai.js` atau masuk subfolder lain.
+
+Setelah langkah 2 beres, kamu bisa memasang kode akses: Vercel → project → **Settings → Environment Variables** → tambah `ACCESS_CODES` berisi kode dipisah koma → **Deployments → titik tiga → Redeploy**.
+
+---
+
 
 ## ⚠️ Baca ini dulu: paket gratis Vercel
 
@@ -8,7 +34,7 @@ Paket **Hobby (gratis) Vercel diperuntukkan penggunaan non-komersial**. Untuk te
 
 ## Cara tercepat (drag & drop)
 
-1. Extract `carouselai-studio-v1.3.0-vercel.zip` — isinya langsung file-file aplikasi (flat, tanpa folder pembungkus), termasuk `package.json`.
+1. Extract `carouselai-studio-v1.3.1-vercel.zip` — isinya langsung file-file aplikasi (flat, tanpa folder pembungkus), termasuk `package.json`.
 2. Buka **vercel.com** → login → **Add New… → Project**.
 3. **Seret folder hasil extract** ke area upload. (Kalau area seret tidak muncul di akunmu, pakai cara GitHub atau CLI di bawah — hasilnya sama.)
 4. Setting yang muncul **jangan diubah**: Framework **Vite**, Build Command `npm run build`, Output Directory `dist`. Itu sudah dikunci `vercel.json`.
@@ -18,7 +44,7 @@ Paket **Hobby (gratis) Vercel diperuntukkan penggunaan non-komersial**. Untuk te
 
 ## Cara GitHub (disarankan untuk update)
 
-1. Extract zip v1.3.0, buka folder hasil extract, pilih **semua file** (Ctrl+A), lalu di repo GitHub klik **Add file → Upload files** dan drag semuanya. Sejak v1.3.0 struktur FLAT: semua file aplikasi di akar, jadi tidak ada folder `src/` yang bisa hilang di jalan. Folder `contoh/` dan `tests/` boleh tidak diupload.
+1. Extract zip v1.3.1, buka folder hasil extract, pilih **semua file** (Ctrl+A), lalu di repo GitHub klik **Add file → Upload files** dan drag semuanya. Sejak v1.3.0 struktur FLAT: semua file aplikasi di akar, jadi tidak ada folder `src/` yang bisa hilang di jalan. Folder `contoh/` dan `tests/` boleh tidak diupload.
 2. **Cek daftar wajib di akar repo sebelum commit** — 13 file ini harus terlihat: `index.html`, `app.js`, `core.js`, `konsep.js`, `render.js`, `render-viral.js`, `bubble.js`, `style.css`, `favicon.svg`, `package.json`, `package-lock.json`, `vite.config.js`, `vercel.json` — plus folder **`api/`** berisi `ai.js` dan `access.js`.
 3. Kalau folder `api/` lagi-lagi tidak ikut terupload, buat manual: **Add file → Create new file**, ketik nama `api/ai.js` (garis miringnya membuat folder `api` otomatis), paste isi file `api/ai.js` dari zip, commit. Ulangi untuk `api/access.js`.
 4. Vercel → **Add New… → Project → Import** repo itu.
@@ -80,7 +106,7 @@ Ini yang membuktikan, bukan tes di komputer pembuatnya.
 | Build gagal | Biasanya folder yang diupload salah tingkat (ada folder di dalam folder). `package.json` harus di akar project, atau set Root Directory ke folder yang berisi `package.json`. |
 | `unused_function` / pola `api/ai.js` tidak cocok | `vercel.json` versi lama (≤ v1.2.0) punya blok `"functions"`. Hapus blok itu seluruhnya — sejak v1.2.1 durasi function diatur `export const config` di file `api/`, dan `vercel.json` sengaja tanpa `functions`. Lalu redeploy. |
 | 404 di halaman utama | Output Directory bukan `dist`. Hapus override manual, biarkan `vercel.json` bekerja. |
-| `/api/access` 404, AI selalu gagal | Folder `api/` tidak ikut terupload, atau project di-deploy sebagai situs statis murni. Upload folder `api/` (isi `ai.js` + `access.js`) ke akar repo, sejajar `package.json`. |
+| "Server menjawab 404" saat Tes koneksi / buat AI | Folder `api/` tidak ada di repo, jadi perantara `/api/ai` tidak ditemukan. **Sejak v1.3.1 aplikasi otomatis memanggil Groq/Gemini langsung dari browser** dengan key pengguna, jadi AI tetap jalan. Folder `api/` tetap disarankan dilengkapi (langkah di bagian atas panduan) supaya gerbang kode akses bisa dipakai. |
 | `Could not resolve "./api/access.js"` saat build | Folder `api/` tidak ada di repo (versi ≤ v1.2.1). Upload folder `api/` ke akar repo; sejak v1.2.2 build tidak gagal total, tapi folder `api/` tetap wajib supaya AI jalan. |
 | `Failed to resolve /src/app.js` saat build | Folder `src/` tidak ikut terupload (versi ≤ v1.2.2). Sejak v1.3.0 struktur flat tanpa folder `src/` — upload ulang file-file akar dari zip v1.3.0. |
 | Env belum terbaca | Env baru butuh **Redeploy**. Deployment lama tidak berubah. |

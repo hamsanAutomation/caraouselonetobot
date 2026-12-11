@@ -1162,3 +1162,67 @@ export function projectToMarkdown(project) {
   lines.push('## Caption', '', project.caption || '-', '', project.hashtag || '');
   return lines.join('\n');
 }
+
+// ------------------------------------------------------------------ AI langsung dari browser
+// Cadangan bila perantara /api/ai tidak ada di server (folder api/ tidak
+// ikut terupload ke GitHub/Vercel — kejadian nyata 11 Des 2026, error
+// "Server menjawab 404"). Groq dan Gemini sama-sama menerima fetch
+// langsung dari browser dengan key milik pengguna sendiri, jadi aplikasi
+// tetap jalan penuh tanpa folder api/. Perantara /api/ai tetap dipakai
+// lebih dulu bila ada, karena gerbang kode akses ditegakkan di sana.
+export function friendlyAiError(status, providerName) {
+  if (status === 401 || status === 403) {
+    return `API key ${providerName} ditolak (${status}). Periksa key-nya di Pengaturan — mungkin salah salin, sudah dihapus, atau belum aktif. Prompt cadangan tetap bisa kamu pakai di bawah.`;
+  }
+  if (status === 404) {
+    return `Model ${providerName} tidak ditemukan (404). Nama model mungkin berubah/dipensiunkan — pilih model lain di Pengaturan atau ketik nama model terbaru.`;
+  }
+  if (status === 429) {
+    return `Kuota gratis ${providerName} sedang habis atau terlalu cepat (429). Tunggu beberapa menit, ganti model, atau pakai prompt cadangan di bawah sekarang juga.`;
+  }
+  if (status >= 500) {
+    return `Server ${providerName} sedang bermasalah (${status}). Ini bukan salah key kamu — coba lagi sebentar lagi, atau pakai prompt cadangan.`;
+  }
+  return `${providerName} menolak request (${status}). Periksa key dan nama model di Pengaturan, atau pakai prompt cadangan di bawah.`;
+}
+
+export async function callAiDirect({ provider, apiKey, model, prompt, action }, fetchFn = fetch) {
+  const test = action === 'test';
+  const nama = provider === 'gemini' ? 'Gemini' : 'Groq';
+  let res;
+  try {
+    if (provider === 'gemini') {
+      res = await fetchFn(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: test ? 'Balas hanya dengan kata: OK' : prompt }] }],
+          generationConfig: test ? { temperature: 0, maxOutputTokens: 10 } : { temperature: 0.8, maxOutputTokens: 8192 },
+        }),
+      });
+    } else {
+      res = await fetchFn('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+        body: JSON.stringify({
+          model,
+          messages: [
+            { role: 'system', content: 'Kamu adalah asisten pembuat carousel media sosial. Ikuti format keluaran yang diminta pengguna persis.' },
+            { role: 'user', content: test ? 'Balas hanya dengan kata: OK' : prompt },
+          ],
+          temperature: test ? 0 : 0.8,
+          max_tokens: test ? 10 : 6000,
+        }),
+      });
+    }
+  } catch {
+    throw new Error(`Browser tidak bisa menghubungi ${nama} langsung (jaringan/CORS) dan perantara /api/ai tidak ada di server ini. Upload folder api/ ke repo (lihat PANDUAN-DEPLOY-VERCEL.md), atau pakai prompt cadangan di bawah.`);
+  }
+  if (!res.ok) throw new Error(friendlyAiError(res.status, nama));
+  const data = await res.json().catch(() => null);
+  const text = provider === 'gemini'
+    ? (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('').trim()
+    : data?.choices?.[0]?.message?.content?.trim();
+  if (!text) throw new Error(`${nama} membalas tanpa teks. Coba lagi, atau ganti model di Pengaturan.`);
+  return text;
+}
