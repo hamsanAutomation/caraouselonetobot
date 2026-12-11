@@ -52,20 +52,35 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 
 const LS = { projects: 'carouselai.projects.v1', active: 'carouselai.active.v1', settings: 'carouselai.settings.v1', access: 'carouselai.access.v1' };
 
-const MODELS = {
-  groq: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'openai/gpt-oss-120b'],
-  gemini: ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'],
-};
+// Fokus Groq saja (keputusan Gren, 11 Des 2026). Model llama lama
+// (llama-3.3-70b-versatile, llama-3.1-8b-instant) DIPENSIUNKAN Groq
+// 16 Agu 2026 untuk akun gratis — memakainya menjawab 404 "model tidak
+// ditemukan". Pengganti resmi Groq: openai/gpt-oss-120b (utama) dan
+// openai/gpt-oss-20b (cepat/ringan).
+const GROQ_MODELS = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b'];
+const MODEL_PENSIUN = ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'qwen/qwen3.6-27b', 'qwen/qwen3-32b'];
 
 function load(key, fallback) {
   try { const v = JSON.parse(localStorage.getItem(key)); return v ?? fallback; } catch { return fallback; }
 }
 
 let settings = {
-  mode: 'otomatis', provider: 'groq', groqKey: '', geminiKey: '',
-  groqModel: MODELS.groq[0], geminiModel: MODELS.gemini[0],
+  mode: 'otomatis', provider: 'groq', groqKey: '',
+  groqModel: GROQ_MODELS[0],
   ...load(LS.settings, {}),
 };
+// Migrasi pengaturan lama: provider selalu Groq, model pensiun diganti
+// model utama baru supaya pengguna lama tidak kena 404 lagi.
+settings.provider = 'groq';
+if (!settings.groqModel || MODEL_PENSIUN.includes(settings.groqModel.trim())) {
+  settings.groqModel = GROQ_MODELS[0];
+}
+delete settings.geminiKey;
+delete settings.geminiModel;
+// Draft kolom key/model: baru tersimpan saat tombol Simpan ditekan
+// (atau saat Tes koneksi, yang menyimpan dulu baru mengecek).
+let draftKey = null;
+let draftModel = null;
 /**
  * Proyek lama (v1.0, sebelum format/loop/data chart ada) dan file import
  * dilengkapi field barunya di sini, bukan dibiarkan undefined yang baru
@@ -257,9 +272,9 @@ function paintTemplatesNanti() {
 }
 
 // ------------------------------------------------------------------ AI
-const apiKey = () => (settings.provider === 'gemini' ? settings.geminiKey : settings.groqKey).trim();
-const apiModel = () => (settings.provider === 'gemini' ? settings.geminiModel : settings.groqModel).trim();
-const providerName = () => (settings.provider === 'gemini' ? 'Gemini' : 'Groq');
+const apiKey = () => (settings.groqKey || '').trim();
+const apiModel = () => (settings.groqModel || GROQ_MODELS[0]).trim();
+const providerName = () => 'Groq';
 
 function useApi() {
   if (settings.mode === 'prompt') return false;
@@ -267,8 +282,8 @@ function useApi() {
   return Boolean(apiKey());
 }
 
-async function callAi(prompt, action) {
-  const payload = { provider: settings.provider, apiKey: apiKey(), model: apiModel(), prompt, action };
+async function callAiSekali(prompt, action, model) {
+  const payload = { provider: 'groq', apiKey: apiKey(), model, prompt, action };
   let res;
   try {
     res = await fetch('/api/ai', {
@@ -277,16 +292,40 @@ async function callAi(prompt, action) {
       body: JSON.stringify(payload),
     });
   } catch {
-    // Perantara tidak terjangkau sama sekali: panggil provider langsung.
+    // Perantara tidak terjangkau sama sekali: panggil Groq langsung.
     return callAiDirect(payload);
   }
   const data = await res.json().catch(() => ({}));
   // 404 tanpa pesan error JSON = folder api/ tidak ada di server ini
   // (tidak ikut terupload). Jangan berhenti di "Server menjawab 404":
-  // panggil Groq/Gemini langsung dari browser dengan key pengguna.
+  // panggil Groq langsung dari browser dengan key pengguna.
   if (res.status === 404 && !data.error) return callAiDirect(payload);
   if (!res.ok) throw new Error(data.error || `Server menjawab ${res.status}. Coba lagi, atau pakai prompt cadangan.`);
   return data.text || '';
+}
+
+async function callAi(prompt, action) {
+  // Groq memensiunkan model berkala; model tersimpan bisa tiba-tiba 404.
+  // Coba model pilihan dulu, lalu model cadangan resmi — yang berhasil
+  // jadi model tersimpan baru, pengguna tidak perlu utak-atik apa pun.
+  const urutan = [apiModel(), ...GROQ_MODELS.filter((m) => m !== apiModel())];
+  let errTerakhir = null;
+  for (const model of urutan) {
+    try {
+      const teks = await callAiSekali(prompt, action, model);
+      if (model !== settings.groqModel) {
+        settings.groqModel = model;
+        draftModel = null;
+        save();
+        toast(`Model lama sudah pensiun di Groq. Diganti otomatis ke ${model} dan tersimpan.`);
+      }
+      return teks;
+    } catch (err) {
+      errTerakhir = err;
+      if (!/tidak ditemukan \(404\)/.test(err.message || '')) throw err;
+    }
+  }
+  throw errTerakhir;
 }
 
 function showPrompt(kind, title, prompt, error = '', slideId = '') {
@@ -370,21 +409,14 @@ const area = (id, value, ph = '', rows = 3) => `<textarea id="${id}" rows="${row
 const select = (id, list, value) => `<select id="${id}">${options(list, value)}</select>`;
 
 function settingsCard() {
-  const keyField = (provider, label, link, linkLabel) => `
-    <div>
-      <label>API key ${label} <span class="hint">— <a href="${link}" target="_blank" rel="noopener">${linkLabel}</a></span></label>
-      <div class="row" style="flex-wrap:nowrap">
-        <input id="${provider}Key" type="password" autocomplete="off" value="${esc(settings[`${provider}Key`])}" placeholder="Tempel key gratis kamu" />
-        <button class="small" data-show="${provider}Key" type="button">Lihat</button>
-      </div>
-      <label style="margin-top:10px">Model ${label}</label>
-      <input id="${provider}Model" list="${provider}Models" value="${esc(settings[`${provider}Model`])}" />
-      <datalist id="${provider}Models">${MODELS[provider].map((m) => `<option value="${m}"></option>`).join('')}</datalist>
-    </div>`;
+  const keyTampil = draftKey ?? settings.groqKey ?? '';
+  const modelTampil = draftModel ?? settings.groqModel ?? GROQ_MODELS[0];
+  const belumSimpan = (draftKey !== null && draftKey !== settings.groqKey)
+    || (draftModel !== null && draftModel !== settings.groqModel);
   return `<section class="card" id="pengaturan">
     <div class="cardhead"><span class="step">⚙</span><div>
-      <h2>Pengaturan AI</h2>
-      <div class="muted">Pakai API key gratis milikmu sendiri, atau tanpa key sama sekali. Dua-duanya bisa menghasilkan carousel penuh.</div>
+      <h2>Pengaturan AI — Groq</h2>
+      <div class="muted">Satu provider saja: <b>Groq</b> (groq.com, gratis — bukan Grok xAI yang berbayar). Pakai API key gratis milikmu sendiri, atau tanpa key sama sekali lewat mode Prompt Saja.</div>
     </div></div>
     <div class="seg" role="tablist" aria-label="Mode AI">
       ${[['otomatis', '✨ Otomatis (disarankan)'], ['api', '🔑 Mode API Key'], ['prompt', '📋 Tanpa Key — Prompt Saja']]
@@ -393,26 +425,33 @@ function settingsCard() {
     <div class="notice info">${settings.mode === 'prompt'
       ? '<b>Mode Prompt Saja:</b> aplikasi membikinkan prompt lengkap yang sudah jadi. Kamu salin ke Gemini/Claude/ChatGPT gratis, lalu tempel hasilnya balik ke sini dan slide-nya tersusun otomatis. Editor desain dan export PNG tetap jalan penuh tanpa key.'
       : settings.mode === 'api'
-        ? '<b>Mode API Key:</b> hasil AI langsung muncul di sini. Kalau key gagal atau kuota habis, prompt cadangannya tetap langsung ditampilkan.'
-        : '<b>Otomatis:</b> ada key, AI jalan di sini. Tidak ada key, kamu dikasih prompt lengkap. Tidak pernah error hanya karena key kosong.'}</div>
+        ? '<b>Mode API Key:</b> hasil AI Groq langsung muncul di sini. Kalau key gagal atau kuota habis, prompt cadangannya tetap langsung ditampilkan.'
+        : '<b>Otomatis:</b> ada key Groq tersimpan, AI jalan di sini. Tidak ada key, kamu dikasih prompt lengkap. Tidak pernah error hanya karena key kosong.'}</div>
     <div class="grid g2">
-      <div><label>Provider AI</label>
-        <div class="seg">${[['groq', 'Groq (gratis, utama)'], ['gemini', 'Gemini (gratis)']]
-          .map(([v, l]) => `<button type="button" data-provider="${v}" class="${settings.provider === v ? 'on' : ''}">${l}</button>`).join('')}</div>
-        <p class="muted" style="margin:8px 0 0">Catatan: ini <b>Groq</b> dari groq.com yang gratis — bukan Grok xAI yang berbayar.</p>
+      <div>
+        <label>API key Groq <span class="hint">— <a href="https://console.groq.com/keys" target="_blank" rel="noopener">ambil gratis di console.groq.com</a></span></label>
+        <div class="row" style="flex-wrap:nowrap">
+          <input id="groqKey" type="password" autocomplete="off" value="${esc(keyTampil)}" placeholder="Tempel key Groq kamu (gsk_…)" />
+          <button class="small" data-show="groqKey" type="button">Lihat</button>
+        </div>
+        <p class="muted" style="margin:8px 0 0">${settings.groqKey ? '✓ Key tersimpan di browser ini.' : 'Belum ada key tersimpan.'}${belumSimpan ? ' <b>Ada perubahan belum disimpan — klik Simpan API Key.</b>' : ''}</p>
       </div>
-      <div class="row" style="align-items:flex-end">
-        <button class="ghost" id="testKey" type="button" ${busy ? 'disabled' : ''}>${busy === 'test' ? '<span class="spin"></span>Mengecek…' : `Tes koneksi ${providerName()}`}</button>
-        <button class="small danger" id="clearKeys" type="button">Hapus semua key</button>
+      <div>
+        <label>Model Groq</label>
+        <input id="groqModel" list="groqModels" value="${esc(modelTampil)}" />
+        <datalist id="groqModels">${GROQ_MODELS.map((m) => `<option value="${m}"></option>`).join('')}</datalist>
+        <p class="muted" style="margin:8px 0 0">Utama: <b>openai/gpt-oss-120b</b>. Model llama lama sudah dipensiunkan Groq; kalau model pilihanmu pensiun, aplikasi pindah model cadangan sendiri.</p>
       </div>
-      ${keyField('groq', 'Groq', 'https://console.groq.com/keys', 'ambil gratis di console.groq.com')}
-      ${keyField('gemini', 'Gemini', 'https://aistudio.google.com/apikey', 'ambil gratis di AI Studio')}
     </div>
-    <p class="muted">Key hanya disimpan di browser kamu. Saat AI dipanggil, key diteruskan sekali jalan lewat server aplikasi ini ke Groq/Google (supaya tidak ditolak CORS), lalu selesai — tidak disimpan dan tidak dicatat di server. Jangan pakai key orang lain.</p>
-    <details><summary>Cara ambil key gratis (2 menit)</summary>
-      <p class="muted"><b>Groq:</b> buka console.groq.com → daftar/login Google → menu API Keys → Create API Key → salin → tempel di atas → Tes koneksi.<br>
-      <b>Gemini:</b> buka aistudio.google.com/apikey → login Google → Create API key → salin → tempel di atas → Tes koneksi.<br>
-      Kuota gratis ada batas hariannya. Kalau kena batas (429), tunggu beberapa menit, ganti model/provider, atau pakai mode Prompt Saja.</p>
+    <div class="row" style="margin-top:14px">
+      <button class="btn" id="saveKey" type="button">💾 Simpan API Key</button>
+      <button class="ghost" id="testKey" type="button" ${busy ? 'disabled' : ''}>${busy === 'test' ? '<span class="spin"></span>Mengecek…' : 'Tes koneksi Groq'}</button>
+      <button class="small danger" id="clearKeys" type="button">Hapus key</button>
+    </div>
+    <p class="muted">Key hanya disimpan di browser kamu setelah kamu klik <b>Simpan API Key</b>. Saat AI dipanggil, key diteruskan sekali jalan ke Groq, lalu selesai — tidak disimpan dan tidak dicatat di server aplikasi ini. Jangan pakai key orang lain.</p>
+    <details><summary>Cara ambil key Groq gratis (2 menit)</summary>
+      <p class="muted">Buka <b>console.groq.com</b> → daftar/login Google → menu <b>API Keys</b> → <b>Create API Key</b> → salin key-nya (diawali <b>gsk_</b>) → tempel di kolom atas → klik <b>Simpan API Key</b> → klik <b>Tes koneksi Groq</b>.<br>
+      Kuota gratis ada batas hariannya. Kalau kena batas (429), tunggu beberapa menit, ganti model, atau pakai mode Prompt Saja.</p>
     </details>
   </section>`;
 }
@@ -892,7 +931,7 @@ function render() {
     ${scoreCard()}
     ${bubbleCard()}
     ${exportCard()}
-    <footer>CarouselAI Studio by Onetobot v1.3.1<br>
+    <footer>CarouselAI Studio by Onetobot v1.4.0<br>
     AI membantu menyusun, kamu yang memutuskan. Periksa harga, angka, dan klaim sebelum posting — dan jangan pakai foto/karya orang tanpa izin.</footer>
   </div>`;
   bind();
@@ -948,13 +987,12 @@ function bind() {
     }
   };
 
-  // pengaturan
+  // pengaturan (Groq saja; key/model disimpan lewat tombol Simpan)
   $$('[data-mode]').forEach((b) => { b.onclick = () => { settings.mode = b.dataset.mode; save(); render(); }; });
-  $$('[data-provider]').forEach((b) => { b.onclick = () => { settings.provider = b.dataset.provider; save(); render(); }; });
-  for (const k of ['groqKey', 'geminiKey', 'groqModel', 'geminiModel']) {
-    const el = $(`#${k}`);
-    if (el) el.oninput = () => { settings[k] = el.value; save(); };
-  }
+  const keyEl = $('#groqKey');
+  if (keyEl) keyEl.oninput = () => { draftKey = keyEl.value; };
+  const modelEl = $('#groqModel');
+  if (modelEl) modelEl.oninput = () => { draftModel = modelEl.value; };
   $$('[data-show]').forEach((b) => {
     b.onclick = () => {
       const el = $(`#${b.dataset.show}`);
@@ -962,13 +1000,34 @@ function bind() {
       b.textContent = el.type === 'password' ? 'Lihat' : 'Sembunyi';
     };
   });
-  $('#clearKeys').onclick = () => { settings.groqKey = ''; settings.geminiKey = ''; save(); render(); toast('Semua API key dihapus dari browser ini.'); };
+  const simpanKey = () => {
+    settings.groqKey = (draftKey ?? settings.groqKey ?? '').trim();
+    const model = (draftModel ?? settings.groqModel ?? '').trim();
+    settings.groqModel = !model || MODEL_PENSIUN.includes(model) ? GROQ_MODELS[0] : model;
+    draftKey = null;
+    draftModel = null;
+    save();
+  };
+  $('#saveKey').onclick = () => {
+    simpanKey();
+    render();
+    toast(settings.groqKey
+      ? '✓ API key Groq tersimpan di browser ini.'
+      : 'Key kosong — tidak ada yang disimpan. Tempel key Groq dulu, atau pakai mode Prompt Saja.', !settings.groqKey);
+  };
+  $('#clearKeys').onclick = () => {
+    settings.groqKey = '';
+    draftKey = null;
+    save(); render();
+    toast('API key Groq dihapus dari browser ini.');
+  };
   $('#testKey').onclick = async () => {
-    if (!apiKey()) { toast(`Key ${providerName()} masih kosong. Tempel key gratisnya dulu, atau pakai mode Prompt Saja.`, true); return; }
+    simpanKey(); // tes selalu memakai key/model yang terlihat di kolom
+    if (!apiKey()) { render(); toast('Key Groq masih kosong. Tempel key gratisnya dulu, klik Simpan API Key, atau pakai mode Prompt Saja.', true); return; }
     busy = 'test'; render();
     try {
       await callAi('', 'test');
-      notice = { kind: 'ok', text: `✓ Koneksi ${providerName()} berhasil dengan model ${apiModel()}. AI siap menyusun carousel.` };
+      notice = { kind: 'ok', text: `✓ Koneksi Groq berhasil dengan model ${apiModel()}. API key tersimpan dan AI siap menyusun carousel.` };
     } catch (err) {
       notice = { kind: 'bad', text: err.message || 'Tes koneksi gagal.' };
     }
@@ -1280,7 +1339,7 @@ function bind() {
   };
   $('#mdExport').onclick = () => download(new Blob([projectToMarkdown(p)], { type: 'text/markdown' }), `${slugify(p.brief.topik || p.name)}.md`);
   $('#jsonExport').onclick = () => download(
-    new Blob([JSON.stringify({ app: 'carouselai-studio', version: '1.3.1', project: p }, null, 2)], { type: 'application/json' }),
+    new Blob([JSON.stringify({ app: 'carouselai-studio', version: '1.4.0', project: p }, null, 2)], { type: 'application/json' }),
     `${slugify(p.brief.topik || p.name)}-proyek.json`,
   );
 }
