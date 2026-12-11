@@ -1,0 +1,115 @@
+# Panduan Deploy CarouselAI Studio ke Vercel
+
+Pola yang sama persis dengan FilmAI Studio: Vite + Vercel Functions, tanpa database, deploy pertama nol konfigurasi. Kalau FilmAI sudah pernah kamu deploy, ini akan terasa sama.
+
+## ⚠️ Baca ini dulu: paket gratis Vercel
+
+Paket **Hobby (gratis) Vercel diperuntukkan penggunaan non-komersial**. Untuk tes, demo, dan pakai sendiri silakan. **Begitu aplikasi ini dijual ke pembeli, cek ketentuan terbaru Vercel** — kemungkinan kamu perlu paket Pro, atau pindah ke server kamu sendiri. Jangan sampai aplikasi pembeli mati di tengah jalan karena aturan paket. Kodenya tidak terikat Vercel secara dalam: folder `api/` hanya dua function kecil, sisanya file statis.
+
+## Cara tercepat (drag & drop)
+
+1. Extract `carouselai-studio-v1.2.0-vercel.zip` sampai kamu melihat file `package.json` di dalam folder `carouselai-studio`.
+2. Buka **vercel.com** → login → **Add New… → Project**.
+3. **Seret folder `carouselai-studio`** ke area upload. (Kalau area seret tidak muncul di akunmu, pakai cara GitHub atau CLI di bawah — hasilnya sama.)
+4. Setting yang muncul **jangan diubah**: Framework **Vite**, Build Command `npm run build`, Output Directory `dist`. Itu sudah dikunci `vercel.json`.
+5. **Environment Variables kosongkan dulu.**
+6. Klik **Deploy**, tunggu sampai hijau, buka URL `…vercel.app`-nya.
+7. Jalankan checklist tes live di bawah. Baru setelah sehat, pasang kode akses dan domain.
+
+## Cara GitHub (disarankan untuk update)
+
+1. Buat repo **private** baru, upload isi folder `carouselai-studio` (jangan ikutkan `node_modules` dan `dist` — `.gitignore` sudah mengaturnya).
+2. Vercel → **Add New… → Project → Import** repo itu.
+3. Setting biarkan otomatis, env kosongkan, **Deploy**.
+4. Update berikutnya cukup push ke GitHub — Vercel deploy sendiri, dan versi lama bisa di-rollback.
+
+## Cara CLI
+
+```bash
+npm i -g vercel
+cd carouselai-studio
+vercel --prod
+```
+
+Jawab pertanyaan bawaannya dengan Enter. `vercel.json` sudah menjawab sisanya.
+
+## Environment variables (semua opsional)
+
+| Nama | Isi | Akibat |
+|---|---|---|
+| `ACCESS_CODES` | `CUAN-001,CUAN-002` (dipisah koma) | Aplikasi meminta kode akses sekali per browser. **Kosong = terbuka bebas.** |
+
+Tidak ada env untuk API key AI — dan memang jangan pernah ada. Key Groq/Gemini milik tiap pengguna, disimpan di browser mereka sendiri. Kalau kamu menaruh key-mu di server, kuotamu dipakai semua pembeli.
+
+Setelah mengubah env: **Deployments → titik tiga → Redeploy**. Env baru tidak berlaku ke deployment lama.
+
+Batas jujur kode akses: kode bersama bisa dibagikan orang. Untuk lisensi per pembeli (mis. masaaktif.onetobot.com), ganti isi satu fungsi `verifyAccessCode` di `api/access.js` — komentarnya sudah menunjukkan tempatnya.
+
+## Domain sendiri
+
+1. Project → **Settings → Domains → Add** → misalnya `carousel.onetobot.com`.
+2. Vercel menampilkan record DNS yang harus dibuat (biasanya **CNAME** ke nilai yang ditampilkan layar itu — salin persis dari sana, jangan dari panduan mana pun, nilainya bisa berbeda per akun).
+3. Buat record itu di pengelola DNS domainmu, tunggu verifikasi hijau. HTTPS otomatis.
+
+## Update dan rollback
+
+- **Update**: push GitHub, atau seret folder versi baru, atau `vercel --prod` lagi. Proyek pembeli ada di browser mereka, jadi update tidak menghapus carousel siapa pun — selama domainnya sama.
+- **Rollback**: Deployments → pilih deployment sehat sebelumnya → **Promote to Production**.
+
+## ✅ Checklist tes live 10 menit (urut, jangan dilompati)
+
+Ini yang membuktikan, bukan tes di komputer pembuatnya.
+
+1. **Tanpa key dulu.** Buka URL-nya, isi topik, klik **Kerangka lokal tanpa AI**. Slide harus langsung muncul.
+2. Ganti 3 template, ubah judul cover, lihat pratinjau ikut berubah. Coba judul sangat panjang — font harus mengecil, bukan tumpah.
+3. **Export ZIP**, buka isinya: PNG urut `01-` dst + `caption.txt`. Buka satu PNG, pastikan 1080×1350 dan teksnya tajam.
+4. **Mode Prompt Saja** → Buat carousel lengkap → salin prompt → tempel ke Gemini gratis → tempel jawabannya balik → slide tersusun.
+5. **Prompt Bubble** di Chrome desktop: bubble harus melayang di atas tab Gemini, prompt pertama sudah tersalin (Ctrl+V), tombol **Selesai, Lanjut** menyalin prompt berikutnya. *Ini bagian yang paling wajib dibuktikan di Chrome kamu.*
+6. Generate satu gambar di Gemini, unduh, **upload balik ke slide** — foto harus memenuhi slide dan teks tetap terbaca.
+7. **Key Groq asli**: Pengaturan → tempel key → **Tes koneksi** harus hijau → Buat carousel lengkap → slide AI muncul langsung. Kalau 404, nama modelnya berubah: pilih/ketik model terbaru dari console.groq.com.
+8. **HP asli**: buka URL-nya, edit satu slide, export satu PNG. Editor harus tetap bisa dipakai.
+9. **Upload beneran ke Instagram** sebagai draf/postingan tes: urutan, potongan 4:5, dan seamless-nya terlihat seperti apa.
+10. Baru isi `ACCESS_CODES`, redeploy, dan tes di jendela incognito: kode salah ditolak, kode benar masuk.
+
+## Troubleshooting
+
+| Gejala | Sebab & jalan keluar |
+|---|---|
+| Build gagal | Biasanya folder yang diupload salah tingkat (ada folder di dalam folder). `package.json` harus di akar project. |
+| 404 di halaman utama | Output Directory bukan `dist`. Hapus override manual, biarkan `vercel.json` bekerja. |
+| `/api/access` 404, AI selalu gagal | Folder `api/` tidak ikut terupload, atau project di-deploy sebagai situs statis murni. Upload ulang folder lengkapnya. |
+| Env belum terbaca | Env baru butuh **Redeploy**. Deployment lama tidak berubah. |
+| Bubble tidak melayang | Butuh Chrome/Edge desktop dan HTTPS. Di HP/Safari/Firefox panel di halaman adalah perilaku yang benar, bukan bug. Cek juga izin popup/Picture-in-Picture situsnya. |
+| Salin otomatis ditolak | Browser menolak clipboard tanpa fokus/izin. Klik kotaknya lalu Ctrl+A, Ctrl+C — aplikasi sudah mengatakan ini saat terjadi. |
+| AI 401 / 404 / 429 | 401 key salah salin. 404 nama model berubah — ganti model. 429 kuota gratis habis — tunggu, ganti provider, atau mode Prompt Saja. Prompt cadangan selalu tampil. |
+| Hasil AI tidak jadi slide | Minta AI: "Ulangi HANYA JSON valid sesuai skema, tanpa penjelasan", lalu tempel lagi. Slide lama tidak pernah dirusak tempelan gagal. |
+| Proyek "hilang" | Proyek ada di localStorage browser+domain itu. Ganti domain/HP atau bersihkan data = mulai kosong. Export JSON untuk pindah. |
+| Penyimpanan penuh | Terlalu banyak foto. Export JSON proyek penting, hapus proyek/foto lama. Foto sudah dikompres otomatis, tapi batas browser sekitar 5 MB. |
+| Font di PNG beda | Google Fonts belum termuat (internet lambat/diblokir). Muat ulang, tunggu sebentar, export lagi. |
+
+## Sebelum dijual
+
+- [ ] Checklist tes live 10 menit lolos semua, terutama bubble dan upload Instagram asli
+- [ ] Paket Vercel sesuai pemakaian komersial, atau pindah server sendiri
+- [ ] Kode akses / lisensi per pembeli terpasang dan dites incognito
+- [ ] Domain sendiri + HTTPS hijau
+- [ ] Halaman jualan jujur: gambar dibuat di Gemini/Flow lalu diupload balik, skor hook perkiraan, kuota AI gratis ada batasnya, tidak ada janji viral
+- [ ] Harga, masa aktif, dan checkout diputuskan
+- [ ] Satu carousel contoh asli buatanmu sendiri untuk demo (bukan contoh dari aplikasi)
+
+## Tambahan tes live v1.1.0 (5 menit)
+
+1. Buka galeri gaya → filter **🔥 Viral 2026** → coba Teks Raksasa, Sticky Note, Chat, Polaroid: pratinjau harus berubah tata letak, bukan cuma warna, dan font tulisan tangannya muncul (butuh internet ke Google Fonts).
+2. Pilih format **Data & Bukti** → kerangka lokal → isi field Data chart dengan angkamu → gaya Data & Bukti: grafik batang harus sesuai angkamu. Kosongkan data: harus muncul kerangka "Belum ada data", bukan angka karangan.
+3. Cek slide 2 bertanda **Cover kedua** dan panel **Skor Carousel** berubah saat teks dipendekkan.
+4. Export ZIP satu set gaya viral, buka PNG-nya di HP: teks terbaca, tidak ada yang tumpah.
+5. Upload beneran ke Instagram; bila mau format campuran, sisipkan 1 klip pendek di posisi yang disarankan kartu export.
+
+## Tambahan tes live v1.2.0 — bank konsep viral (5 menit)
+
+1. Buka brief → **Bank Konsep Carousel Viral** harus tampil di atas kolom topik, dengan chip kategori dan target hasil.
+2. Klik kategori **🎄 Lagi ramai: akhir tahun** → 8 konsep; cari "AI" di kotak pencarian → konsep paid vs free muncul; hapus pencarian.
+3. Klik **Lihat struktur** pada satu konsep → outline slide, data wajib isi, dan hal yang dihindari tampil.
+4. Klik **Pakai konsep ini** → topik, format, jumlah slide, CTA, fakta (berisi outline), dan gaya desain terisi; ganti bagian `[kurung]` lalu buat carousel lengkap atau kerangka lokal.
+5. Isi brief manual dulu, lalu pakai konsep lain → harus muncul konfirmasi sebelum brief ditimpa, dan slide lama tidak hilang.
+6. Di HP: kartu konsep jadi 1 kolom dan tombolnya gampang ditekan.
