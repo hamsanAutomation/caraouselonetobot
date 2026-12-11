@@ -1,4 +1,4 @@
-# CarouselAI Studio by Onetobot v1.2.2
+# CarouselAI Studio by Onetobot v1.3.0
 
 Web app pembuat carousel Instagram/TikTok/Threads/LinkedIn: **pilih konsep viral / satu ide → 5 hook → teks semua slide → desain konsisten → Prompt Bubble gambar → export PNG urut + caption.**
 
@@ -53,6 +53,10 @@ Satu klik: prompt gambar slide pertama tersalin, bubble melayang (Document Pictu
 
 ### 6. Proyek & gerbang jualan
 Banyak proyek local-first (duplikat/hapus, brand kit ikut ke proyek baru). Gerbang kode akses **opsional**: env `ACCESS_CODES` kosong = terbuka; diisi = pembeli memasukkan kode sekali per browser. Titik integrasi lisensi per pembeli ada di satu fungsi `verifyAccessCode` di `api/access.js`.
+
+## Perbaikan v1.3.0 — struktur FLAT, anti folder hilang saat upload GitHub
+
+Deploy berikutnya (21:11 WIB) gagal lagi dengan `Failed to resolve /src/app.js from index.html`: kali ini folder `src/` yang tidak ikut terupload ke repo. Polanya jelas — upload lewat web GitHub berulang kali menghilangkan folder. Karena itu sejak v1.3.0 **semua file aplikasi ada di akar project** (`app.js`, `core.js`, `konsep.js`, `render.js`, `render-viral.js`, `bubble.js`, `style.css`, `favicon.svg` sejajar `index.html` dan `package.json`); tidak ada lagi folder `src/` dan `public/`. Satu-satunya folder yang wajib ikut hanya `api/` (dua file function Vercel). Zip v1.3.0 juga flat: extract langsung menghasilkan file-file siap upload, tanpa folder pembungkus. Folder `contoh/` dan `tests/` tidak dibutuhkan untuk deploy.
 
 ## Perbaikan v1.2.2 — build tahan folder api hilang
 
@@ -125,19 +129,19 @@ Contoh visual: `contoh/contoh-gaya-viral.png` (12 gaya) dan `contoh/contoh-set-t
 ```bash
 npm install
 npm run dev      # aplikasi + api/ jalan bersama
-npm test         # 61 tes mesin lokal, render, format, dan bank konsep
+npm test         # 62 tes mesin lokal, render, format, dan bank konsep
 npm run build    # build produksi ke dist/
 ```
 
 ## Struktur
 
 ```
-src/konsep.js  bank 47 konsep carousel viral siap pilih
-src/core.js    mesin lokal: struktur, prompt, parser AI, bubble queue, ZIP
-src/render.js  mesin gambar Canvas (pratinjau = PNG export)
-src/render-viral.js  12 tata letak gaya viral 2026
-src/bubble.js  Prompt Bubble (Picture-in-Picture + cadangan)
-src/app.js     UI studio
+konsep.js      bank 47 konsep carousel viral siap pilih
+core.js          mesin lokal: struktur, prompt, parser AI, bubble queue, ZIP
+render.js      mesin gambar Canvas (pratinjau = PNG export)
+render-viral.js  12 tata letak gaya viral 2026
+bubble.js      Prompt Bubble (Picture-in-Picture + cadangan)
+app.js            UI studio
 api/ai.js      perantara Groq/Gemini (key pengguna, tidak disimpan)
 api/access.js  gerbang kode akses opsional
 tests/         tes node --test

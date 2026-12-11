@@ -8,9 +8,9 @@ Paket **Hobby (gratis) Vercel diperuntukkan penggunaan non-komersial**. Untuk te
 
 ## Cara tercepat (drag & drop)
 
-1. Extract `carouselai-studio-v1.2.2-vercel.zip` sampai kamu melihat file `package.json` di dalam folder `carouselai-studio`.
+1. Extract `carouselai-studio-v1.3.0-vercel.zip` — isinya langsung file-file aplikasi (flat, tanpa folder pembungkus), termasuk `package.json`.
 2. Buka **vercel.com** → login → **Add New… → Project**.
-3. **Seret folder `carouselai-studio`** ke area upload. (Kalau area seret tidak muncul di akunmu, pakai cara GitHub atau CLI di bawah — hasilnya sama.)
+3. **Seret folder hasil extract** ke area upload. (Kalau area seret tidak muncul di akunmu, pakai cara GitHub atau CLI di bawah — hasilnya sama.)
 4. Setting yang muncul **jangan diubah**: Framework **Vite**, Build Command `npm run build`, Output Directory `dist`. Itu sudah dikunci `vercel.json`.
 5. **Environment Variables kosongkan dulu.**
 6. Klik **Deploy**, tunggu sampai hijau, buka URL `…vercel.app`-nya.
@@ -18,11 +18,12 @@ Paket **Hobby (gratis) Vercel diperuntukkan penggunaan non-komersial**. Untuk te
 
 ## Cara GitHub (disarankan untuk update)
 
-1. Buat repo **private** baru, upload **isi** folder `carouselai-studio` (jangan ikutkan `node_modules` dan `dist` — `.gitignore` sudah mengaturnya). Di akar repo harus langsung terlihat `package.json`, `index.html`, `vercel.json`, folder `src/`, dan folder `api/` sejajar.
-2. Kalau yang terupload adalah folder `carouselai-studio` sebagai subfolder di dalam repo, itu tetap bisa: saat Import di Vercel, set **Root Directory** ke `carouselai-studio`. Yang penting folder yang dipilih Vercel adalah folder yang berisi `package.json` + `api/`.
-3. Vercel → **Add New… → Project → Import** repo itu.
-4. Setting biarkan otomatis (Framework Vite, Build `npm run build`, Output `dist`), env kosongkan, **Deploy**.
-5. Update berikutnya cukup push ke GitHub — Vercel deploy sendiri, dan versi lama bisa di-rollback.
+1. Extract zip v1.3.0, buka folder hasil extract, pilih **semua file** (Ctrl+A), lalu di repo GitHub klik **Add file → Upload files** dan drag semuanya. Sejak v1.3.0 struktur FLAT: semua file aplikasi di akar, jadi tidak ada folder `src/` yang bisa hilang di jalan. Folder `contoh/` dan `tests/` boleh tidak diupload.
+2. **Cek daftar wajib di akar repo sebelum commit** — 13 file ini harus terlihat: `index.html`, `app.js`, `core.js`, `konsep.js`, `render.js`, `render-viral.js`, `bubble.js`, `style.css`, `favicon.svg`, `package.json`, `package-lock.json`, `vite.config.js`, `vercel.json` — plus folder **`api/`** berisi `ai.js` dan `access.js`.
+3. Kalau folder `api/` lagi-lagi tidak ikut terupload, buat manual: **Add file → Create new file**, ketik nama `api/ai.js` (garis miringnya membuat folder `api` otomatis), paste isi file `api/ai.js` dari zip, commit. Ulangi untuk `api/access.js`.
+4. Vercel → **Add New… → Project → Import** repo itu.
+5. Setting biarkan otomatis (Framework Vite, Build `npm run build`, Output `dist`), env kosongkan, **Deploy**.
+6. Update berikutnya cukup push ke GitHub — Vercel deploy sendiri, dan versi lama bisa di-rollback.
 
 ## Cara CLI
 
@@ -81,6 +82,7 @@ Ini yang membuktikan, bukan tes di komputer pembuatnya.
 | 404 di halaman utama | Output Directory bukan `dist`. Hapus override manual, biarkan `vercel.json` bekerja. |
 | `/api/access` 404, AI selalu gagal | Folder `api/` tidak ikut terupload, atau project di-deploy sebagai situs statis murni. Upload folder `api/` (isi `ai.js` + `access.js`) ke akar repo, sejajar `package.json`. |
 | `Could not resolve "./api/access.js"` saat build | Folder `api/` tidak ada di repo (versi ≤ v1.2.1). Upload folder `api/` ke akar repo; sejak v1.2.2 build tidak gagal total, tapi folder `api/` tetap wajib supaya AI jalan. |
+| `Failed to resolve /src/app.js` saat build | Folder `src/` tidak ikut terupload (versi ≤ v1.2.2). Sejak v1.3.0 struktur flat tanpa folder `src/` — upload ulang file-file akar dari zip v1.3.0. |
 | Env belum terbaca | Env baru butuh **Redeploy**. Deployment lama tidak berubah. |
 | Bubble tidak melayang | Butuh Chrome/Edge desktop dan HTTPS. Di HP/Safari/Firefox panel di halaman adalah perilaku yang benar, bukan bug. Cek juga izin popup/Picture-in-Picture situsnya. |
 | Salin otomatis ditolak | Browser menolak clipboard tanpa fokus/izin. Klik kotaknya lalu Ctrl+A, Ctrl+C — aplikasi sudah mengatakan ini saat terjadi. |
