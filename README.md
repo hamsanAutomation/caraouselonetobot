@@ -1,4 +1,4 @@
-# CarouselAI Studio by Onetobot v1.2.0
+# CarouselAI Studio by Onetobot v1.2.2
 
 Web app pembuat carousel Instagram/TikTok/Threads/LinkedIn: **pilih konsep viral / satu ide → 5 hook → teks semua slide → desain konsisten → Prompt Bubble gambar → export PNG urut + caption.**
 
@@ -53,6 +53,14 @@ Satu klik: prompt gambar slide pertama tersalin, bubble melayang (Document Pictu
 
 ### 6. Proyek & gerbang jualan
 Banyak proyek local-first (duplikat/hapus, brand kit ikut ke proyek baru). Gerbang kode akses **opsional**: env `ACCESS_CODES` kosong = terbuka; diisi = pembeli memasukkan kode sekali per browser. Titik integrasi lisensi per pembeli ada di satu fungsi `verifyAccessCode` di `api/access.js`.
+
+## Perbaikan v1.2.2 — build tahan folder api hilang
+
+Setelah v1.2.1, deploy berikutnya membuktikan akar masalahnya: **folder `api/` tidak ikut terupload ke repo GitHub**, sehingga `vite build` gagal dengan `Could not resolve "./api/access.js"` karena `vite.config.js` meng-import handler api secara statis untuk middleware dev lokal. Sejak v1.2.2 handler dimuat dinamis saat request pertama: build tidak lagi gagal total bila folder `api/` hilang, dan endpoint lokal menjawab 404 jujur. **Folder `api/` tetap wajib ada di repo** (sejajar `package.json`) — tanpa itu aplikasi tampil, tapi AI dan kode akses di Vercel tidak jalan.
+
+## Perbaikan v1.2.1 — deploy Vercel (error unused_function)
+
+Deploy v1.2.0 gagal di Vercel dengan error `[unused_function] The pattern "api/ai.js" defined in functions doesn't match any Serverless Functions`. Penyebabnya blok `"functions"` di `vercel.json`: pola file persis seperti `api/ai.js` tidak cocok saat Root Directory project Vercel berupa subfolder repo (misalnya folder `carouselai-studio` di dalam repo GitHub). Perbaikannya: blok `functions` **dihapus dari `vercel.json`** dan batas durasi dipindah ke tiap file function sebagai `export const config = { maxDuration: 60 }` (`api/ai.js`) dan `{ maxDuration: 10 }` (`api/access.js`). Vercel menemukan function di folder `api/` secara otomatis, jadi tidak ada fitur yang hilang. Jangan menambahkan lagi blok `functions` ke `vercel.json`.
 
 ## Baru di v1.2.0 — Bank Konsep Carousel Viral (47 konsep siap pilih)
 
@@ -117,7 +125,7 @@ Contoh visual: `contoh/contoh-gaya-viral.png` (12 gaya) dan `contoh/contoh-set-t
 ```bash
 npm install
 npm run dev      # aplikasi + api/ jalan bersama
-npm test         # 57 tes mesin lokal, render, format, dan bank konsep
+npm test         # 61 tes mesin lokal, render, format, dan bank konsep
 npm run build    # build produksi ke dist/
 ```
 
